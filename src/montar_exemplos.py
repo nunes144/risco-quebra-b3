@@ -17,7 +17,11 @@ Quem fica fora da amostra:
   - episódios com data de início aproximada (só achados pela categoria da CVM): a empresa fica fora desde
     um ano antes do início aproximado até o fim, porque não se sabe se a quebra caiu dentro dos 12 meses;
   - empresas com episódio de liquidação (holdings sem operação sendo encerradas pelos donos);
-  - fotos com alerta no fundamentos-b3 (valor de mercado impossível: número de ações errado).
+  - fotos com alerta no fundamentos-b3 (valor de mercado impossível: número de ações errado);
+  - fotos com números impossíveis para uma empresa listada, que o alerta não pega: ativo total ou valor de
+    mercado abaixo de R$ 1 milhão, ou valor de mercado mais de 20 vezes o ativo. A Fase 3 achou a Bombril
+    valendo R$ 600 mil, a FASA valendo R$ 94 bilhões com ativo de R$ 4 milhões e a Pomifrutas com ativo de
+    R$ 73 mil: unidade trocada (mil ou unidade) no balanço ou no número de ações do documento original.
 As fotos dos últimos 12 meses (até a data mais recente dos dados) não têm resposta completa ainda:
 ficam na tabela com resposta_completa = false, para o ranking de hoje, e fora do treino.
 
@@ -36,6 +40,8 @@ SAIDA_POSITIVOS = "outputs/exemplos_quebra.csv"
 PRIMEIRA_FOTO = "2011-03-31"
 HORIZONTE = pd.Timedelta(days=365)
 DIAS_MINIMOS_PRECO = 120  # retorno e volatilidade de 12 meses só com pelo menos 120 pregões no ano
+MINIMO_REAIS = 1e6  # ativo total ou valor de mercado abaixo disso é unidade trocada, não empresa listada
+VALOR_MERCADO_SOBRE_ATIVO_MAXIMO = 20
 
 # Preços do ano anterior à foto: retornos diários da classe (ON ou PN) mais negociada da empresa.
 # Dias de desdobramento ou grupamento (tabela eventos) ficam fora, porque o salto de preço não é retorno.
@@ -204,11 +210,14 @@ def main():
     respostas = rotular(fotos, quebras, data_dos_dados)
 
     tudo = pd.concat([fotos[["cnpj", "empresa", "data", "data_balanco", "divulgado_em", "plano_financeiro",
-                             "alerta", "valor_mercado"]].reset_index(drop=True),
+                             "alerta", "valor_mercado", "ativo_total"]].reset_index(drop=True),
                       variaveis.drop(columns=["cnpj", "data"]).reset_index(drop=True),
                       respostas.drop(columns=["cnpj", "data"]).reset_index(drop=True)], axis=1)
     tudo.loc[tudo["fora"].isna() & tudo["plano_financeiro"].fillna(False).astype(bool), "fora"] = "financeira"
     tudo.loc[tudo["fora"].isna() & tudo["alerta"].notna(), "fora"] = "alerta no fundamentos-b3"
+    impossivel = ((tudo["ativo_total"] < MINIMO_REAIS) | (tudo["valor_mercado"] < MINIMO_REAIS)
+                  | (tudo["valor_mercado"] > VALOR_MERCADO_SOBRE_ATIVO_MAXIMO * tudo["ativo_total"]))
+    tudo.loc[tudo["fora"].isna() & impossivel, "fora"] = "numeros impossiveis"
     tudo["divulgado_em"] = pd.to_datetime(tudo["divulgado_em"])
     if (tudo["divulgado_em"] > tudo["data"]).any():
         raise SystemExit("ERRO: alguma foto usa balanço divulgado depois da data (olhou o futuro)")
