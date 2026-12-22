@@ -40,6 +40,15 @@ python src/agente_leitor.py
 python src/agente_analista.py
 ```
 
+A cada trimestre, depois de atualizar o fundamentos-b3, um único comando refaz tudo na ordem certa (dados da CVM,
+crises, fotos, ranking e, com a chave definida, os agentes). Cada passo grava um registro em `outputs/execucao/`:
+
+```powershell
+python src/rodar_trimestre.py                 # tudo
+python src/rodar_trimestre.py --sem-agentes   # só dados e ranking
+python src/rodar_trimestre.py --so-agentes    # só os agentes (ex.: no dia seguinte, quando a cota grátis voltar)
+```
+
 Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão para o GitHub.
 
 ## Fases
@@ -54,6 +63,7 @@ Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão p
 | 6 | Árvores de decisão (gradient boosting), explicações e crises perdidas | `modelo_arvores.py` | feita |
 | 7 | Modelo final e ranking de risco de hoje | `ranking_hoje.py` | feita |
 | 8 | Agentes de IA: leitor dos documentos e analista que escreve as fichas | `agente_leitor.py`, `agente_analista.py` | feita |
+| - | Atualização do trimestre, com todos os passos na ordem | `rodar_trimestre.py` | feita |
 
 ## Fases 1 e 2: a tabela de crises
 
