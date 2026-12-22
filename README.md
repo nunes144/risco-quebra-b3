@@ -1,58 +1,108 @@
-# Risco de quebra B3
+# risco-quebra-b3
 
-Modelo de machine learning que estima, só com os balanços públicos de cada data, a chance de uma companhia
-aberta brasileira entrar em recuperação judicial ou falir nos 12 meses seguintes.
+Modelo de machine learning que estima, para cada empresa da B3, a chance de ela entrar em crise grave nos
+próximos 12 meses: recuperação judicial, recuperação extrajudicial, falência ou Chapter 11.
+É a base para agentes de IA que, depois, vão escrever a análise de cada empresa do ranking.
 
-> Projeto de estudo. Nada aqui é recomendação de investimento.
+Princípio do projeto: **o modelo sugere, o código confere, o analista decide.** Só fontes oficiais viram
+números, e nenhuma previsão usa informação que ainda não era pública na data (sem "olhar o futuro").
 
-## Regras do projeto
+## Fontes
 
-1. **Só fonte oficial vira número:** cadastro, formulários e avisos da CVM, preços da B3.
-2. **Nada de olhar o futuro:** cada exemplo usa só o que estava público na data; o modelo é treinado no
-   passado e testado em anos que ele nunca viu.
-3. **O modelo sugere, o código confere, o analista decide:** cada previsão vem com o motivo.
+- **CVM, dados abertos:** cadastro de companhias abertas, formulário cadastral (FCA) e documentos
+  eventuais (IPE: fatos relevantes, comunicados e documentos de recuperação judicial), de 2010 a 2026.
+- **fundamentos-b3** (projeto anterior, lido só para leitura em `../fundamentos-b3/data/fundamentos.duckdb`):
+  balanços com a data em que foram divulgados, preços, valor de mercado e indicadores no tempo.
 
-Os balanços point-in-time, os preços e os indicadores vêm do banco do projeto
-[fundamentos-b3](https://github.com/nunes144/fundamentos-b3), lido só para leitura (a pasta fica ao lado desta).
+## Como rodar
 
-## Planejamento
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install duckdb pandas scikit-learn matplotlib
+python src/explorar_quebras.py
+python src/explorar_fatos_relevantes.py
+python src/montar_quebras.py
+python src/montar_exemplos.py
+python src/explorar_exemplos.py
+python src/modelo_logistico.py
+python src/modelo_arvores.py
+python src/ranking_hoje.py
+```
 
-| Fase | Conteúdo | Situação |
-|---|---|---|
-| 1 | Onde estão as quebras: explorar as fontes oficiais da CVM | feita |
-| 2 | A lista de quebras com datas, conferida com casos conhecidos | feita |
-| 3 | Os exemplos: indicadores de cada empresa a cada trimestre e a resposta (quebrou em 12 meses?) | |
-| 4 | Explorar: as empresas que quebraram eram diferentes antes? | |
-| 5 | Primeiro modelo: regressão logística, treino no passado e teste no futuro | |
-| 6 | Modelo melhor e explicação de cada previsão | |
-| 7 | Resultados: casos reais e ranking de risco de hoje | |
+Os dados ficam em `data/` e as saídas em `outputs/`. As duas pastas não vão para o GitHub.
 
-## Fases 1 e 2: a lista de quebras
+## Fases
 
-"Quebra" é o início de um episódio de crise grave: pedido de recuperação judicial, recuperação
-extrajudicial, falência ou Chapter 11 (a recuperação judicial dos EUA).
+| Fase | O que faz | Script | Situação |
+|---|---|---|---|
+| 1 | Explora as fontes da CVM (cadastro e FCA) | `explorar_quebras.py`, `explorar_fatos_relevantes.py` | feita |
+| 2 | Monta a tabela de crises, com a data de início de cada uma | `montar_quebras.py` | feita |
+| 3 | Monta os exemplos: uma foto por empresa a cada trimestre, com a resposta | `montar_exemplos.py` | feita |
+| 4 | Explora quais variáveis separam quem quebrou de quem não quebrou | `explorar_exemplos.py` | feita |
+| 5 | Regressão logística, treinada até 2019 e testada de 2020 em diante | `modelo_logistico.py` | feita |
+| 6 | Árvores de decisão (gradient boosting), explicações e crises perdidas | `modelo_arvores.py` | feita |
+| 7 | Modelo final e ranking de risco de hoje | `ranking_hoje.py` | feita |
+| 8 | Agentes de IA sobre o ranking | | próxima |
 
-O que cada fonte oficial mostrou:
+## Fases 1 e 2: a tabela de crises
 
-- **Cadastro da CVM:** tem a data certa, mas só da situação de hoje. Quem já saiu da recuperação some.
-- **Formulário cadastral (FCA):** a empresa nem sempre atualiza (a Light seguiu "Fase Operacional" durante a
-  recuperação de 2023) e a data às vezes é absurda (Oi "desde 1980").
-- **Nome da empresa nos balanços:** a CVM aplica o nome atual a todos os documentos antigos (Light
-  "em recuperação judicial" já em 2011). Usar o nome seria olhar o futuro, então ele nunca entra no modelo.
-- **Avisos à CVM (base IPE, 2010 em diante):** têm a data exata do pedido. Mas muitos só acompanham uma
-  crise já em curso (relatórios, aditamentos) e outros falam da crise de outra empresa (a Vale sobre a
-  Samarco, a Embraer sobre clientes, a Natura sobre a Avon).
+Uma empresa só entra se a crise tiver **confirmação oficial**: documentos da própria categoria de recuperação
+judicial na CVM, situação no cadastro, nome com "em recuperação judicial", FCA, aviso da própria companhia
+(não de controlada ou coligada) ou a lista manual de Chapter 11 (Gol e Azul). A data de início vem do
+primeiro aviso "forte" (pedido, ajuizamento, deferimento, homologação de recuperação extrajudicial, decretação
+de falência). Um episódio só termina depois de 18 meses sem documentos; uma nova crise exige um novo aviso forte.
 
-A regra (`src/montar_quebras.py`):
+Resultado: 129 episódios em 116 empresas com balanço, 108 com data de início conhecida a partir de 2011.
+A conferência contra o cadastro da CVM bateu em todas as empresas marcadas como em recuperação ou falidas.
 
-1. Um aviso só conta se a própria empresa tiver uma confirmação oficial de crise: documento numa categoria
-   da CVM própria de empresas em recuperação, cadastro, nome, FCA, aviso sobre "a recuperação da
-   Companhia" ou Chapter 11 conferido à mão (Gol e Azul).
-2. Um episódio começa no primeiro aviso de pedido, ajuizamento ou deferimento; enquanto a empresa segue
-   falando do assunto, sem 18 meses de silêncio, é a mesma crise (a Oi de 2016 a 2026 é uma só).
-3. Uma crise nova só começa com um novo pedido depois do silêncio (OSX em 2013 e 2024; Casas Bahia em
-   2024 e 2026).
+## Fase 3: os exemplos
 
-Resultado: **129 episódios em 116 empresas com balanços, 108 deles com data conhecida de 2011 em diante**.
-Todas as 71 empresas que o cadastro dá como em recuperação ou falidas caem dentro de um episódio.
-Holdings sem operação em liquidação ficam marcadas à parte, para não contarem como quebra.
+A cada fim de trimestre, uma "foto" de cada empresa com 23 variáveis calculadas só com o que já era público:
+tamanho, endividamento, caixa, patrimônio, lucro, margens, liquidez, valor de mercado sobre dívida, liquidez
+da ação, retorno, volatilidade, queda desde o pico e crescimento de receita e dívida.
+A resposta (`quebra_12m`) é 1 se a crise começou nos 12 meses seguintes.
+
+Ficam fora: instituições financeiras, empresas já em crise, crises com data aproximada, liquidações, empresas
+com alerta de dados no fundamentos-b3 e números impossíveis (ativo ou valor de mercado abaixo de R$ 1 milhão,
+ou valor de mercado acima de 20 vezes o ativo). O nome atual da empresa nunca vira variável, porque a CVM o
+atualiza para trás ("em recuperação judicial" aparece em fotos antigas).
+
+Resultado: 12.928 fotos com resposta completa, 166 com quebra, em 43 empresas.
+
+## Fases 4 a 6: os modelos e a validação
+
+A validação é no tempo: tudo é aprendido com as fotos até 2019 e testado de 2020 em diante (23 crises).
+A medida principal é a **captura**: a cada trimestre o analista olha os 10% de maior risco; que parte das
+crises apareceu nessa lista em algum dos 4 trimestres antes do pedido?
+
+| Ordenação (teste, 2020+) | AUC | Precisão média | Crises avisadas |
+|---|---|---|---|
+| Regressão logística | 0,890 | 0,151 | 15 de 23 |
+| Gradient boosting | 0,878 | 0,113 | 18 de 23 |
+| **Média das posições dos dois** | **0,900** | 0,143 | **18 de 23** |
+| Só a queda da ação desde o pico | 0,851 | 0,076 | 18 de 23 |
+
+A precisão média ao acaso seria 0,012. A regressão é a mais bem calibrada (quando diz 5%, quebram uns 5%);
+as árvores exageram os riscos altos e subestimam os médios. Por isso o produto final usa a **média dos dois
+para ordenar** e a **regressão para a probabilidade**.
+
+As variáveis que mais pesam: prejuízo sobre o ativo, volatilidade da ação, patrimônio fino, valor de mercado
+pequeno perto da dívida e liquidez corrente baixa.
+
+## Fase 7: o ranking de hoje
+
+Os dois modelos são retreinados com todas as fotos que já têm resposta completa. O ranking usa a foto do último
+fim de trimestre e mostra posição, probabilidade em 12 meses, posição no trimestre anterior e as três
+variáveis que mais somam risco. Empresas já em crise (cadastro da CVM ou episódio ainda aberto) ficam fora.
+Saídas: tabela `ranking_hoje` em `data/risco.duckdb` e `outputs/ranking_hoje.csv`.
+
+## Limitações
+
+- Só entram empresas com ação negociada e balanço no fundamentos-b3; muitas crises de empresas sem ação
+  negociada ficaram de fora.
+- Fraude não aparece no balanço: a Americanas tinha risco perto de zero antes da crise.
+- Crises rápidas, em que o balanço ainda parece saudável, só aparecem na queda da ação (Ambipar, Toky).
+- O teste tem 23 crises, então um ou dois casos mudam bastante as medidas.
+- A probabilidade é uma estimativa para o grupo, não uma certeza sobre cada empresa. Não é recomendação de
+  investimento.
