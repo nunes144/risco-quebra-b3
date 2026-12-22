@@ -55,7 +55,7 @@ MAX_CARACTERES = 12000     # por documento; fatos relevantes cabem inteiros, adi
 PAUSA_DOWNLOAD = 1         # segundos entre downloads, para não sobrecarregar o site da CVM
 ESPERAS_SE_OCUPADO = [10, 30, 60]   # só para "ocupada" ou limite por minuto; a cota diária não volta em segundos
 CLASSES = {"afundando", "reagindo", "misto", "sem sinais claros"}
-# tipo de sinal: (direção, forte?, definição para a IA). A direção e a força são decididas aqui, não pela IA.
+# tipo: (direção, forte?, definição). Direção e força são decididas aqui, não pela IA, e mudá-las não paga a IA.
 TIPOS = {
     "renegociacao_de_divida": ("piora", True, "mudança nas condições da dívida porque a empresa não conseguiria "
                                "pagar como combinado: carência, desconto, alongamento pedido aos credores, entrega "
@@ -74,8 +74,8 @@ TIPOS = {
                                       "exigido pela B3"),
     "aumento_de_capital": ("melhora", True, "aumento de capital já realizado, com dinheiro novo dos acionistas"),
     "venda_de_ativos": ("melhora", True, "venda de ativo ou participação já concluída, com dinheiro recebido"),
-    "refinanciamento_concluido": ("melhora", True, "nova dívida em condições normais de mercado, já captada, para "
-                                  "trocar dívida que vence (não é renegociação forçada)"),
+    "refinanciamento_concluido": ("melhora", False, "nova dívida em condições normais de mercado, já captada, para "
+                                   "trocar dívida que vence (não é renegociação forçada)"),
     "quitacao_de_divida": ("melhora", True, "pagamento antecipado ou resgate integral de dívida"),
     "outro": ("neutro", False, "outro fato que importa para a capacidade de pagar a dívida"),
 }
@@ -96,7 +96,7 @@ Responda SOMENTE com um objeto JSON com os campos:
      "documento": o código do documento, como "D1";
      "trecho": de 8 a 40 palavras COPIADAS EXATAMENTE do documento, sem reticências e sem mudar nada;
      "explicacao": uma frase curta dizendo por que isso importa."""
-VERSAO = hashlib.sha1(INSTRUCOES.encode("utf-8")).hexdigest()[:8]   # muda sozinha se as instruções mudarem
+VERSAO = hashlib.sha1(INSTRUCOES.encode("utf-8")).hexdigest()[:8]   # muda só se o texto lido pela IA mudar
 
 
 class CotaDiariaEsgotada(Exception):
