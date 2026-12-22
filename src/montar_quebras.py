@@ -19,6 +19,8 @@ ele recebe; o que o modelo recebe continua só com o que era público na data):
   - o cadastro diz que ela está em recuperação, falida ou em liquidação; ou
   - algum nome dela na CVM teve "EM RECUPERAÇÃO", "FALIDA" ou "EM LIQUIDAÇÃO"; ou
   - algum FCA dela registrou recuperação, falência ou liquidação; ou
+  - algum aviso forte dela fala da "recuperação judicial/extrajudicial DA COMPANHIA" (ela mesma; ex.: Invepar
+    em 2025, que não mudou de nome nem entregou documentos nas categorias próprias); ou
   - está na lista CHAPTER_11_CONFIRMADOS (conferida lendo o fato relevante da própria empresa).
 
 A regra dos episódios, empresa por empresa, em ordem de data:
@@ -119,6 +121,10 @@ motivos AS (
     UNION ALL
     SELECT DISTINCT regexp_replace(CNPJ_Companhia, '[^0-9]', '', 'g'), 'FCA' FROM fca_geral
     WHERE regexp_matches(lower(strip_accents(Situacao_Emissor)), '(recupera|falencia|liquida)')
+    UNION ALL
+    SELECT DISTINCT cnpj, 'aviso da propria companhia' FROM documentos_df
+    WHERE forte AND regexp_matches(lower(strip_accents(assunto)), 'recuperacao (judicial|extrajudicial) da companhia')
+      AND NOT regexp_matches(lower(strip_accents(assunto)), 'da companhia (controlad|investid|subsidiari|coligad)')
     UNION ALL
     SELECT DISTINCT cnpj, 'chapter 11 conferido' FROM nomes WHERE {chapter_11}
 )
