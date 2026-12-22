@@ -23,12 +23,18 @@ ele recebe; o que o modelo recebe continua só com o que era público na data):
 
 A regra dos episódios, empresa por empresa, em ordem de data:
   1. Um episódio começa no primeiro aviso "forte" (pedido, ajuizamento, petição inicial, deferimento,
-     homologação, autofalência, Chapter 11, data do cadastro) ou no primeiro documento numa categoria
-     própria. Se começou só pela categoria, a data de início é aproximada (inicio_conhecido = false).
+     homologação de recuperação extrajudicial, autofalência, Chapter 11, data do cadastro) ou no primeiro
+     documento numa categoria própria. Se começou só pela categoria, a data de início é aproximada
+     (inicio_conhecido = false). Não contam avisos de acompanhamento: aditamento, aditivo, relatório,
+     encerramento, desistência, incorporação, Chapter 15...
   2. Enquanto a empresa continua mandando documentos sobre o assunto, sem passar 18 meses calada, é o mesmo
      episódio: a Oi de 2016 a 2026 é uma crise só, mesmo com o segundo pedido em 2023.
-  3. Depois de 18 meses de silêncio, um aviso forte ou de categoria própria abre um episódio novo
-     (ex.: a OSX em 2013 e de novo em 2024; a Casas Bahia em 2024 e em 2026).
+  3. Depois de 18 meses de silêncio, só um aviso FORTE abre um episódio novo (ex.: a OSX em 2013 e de novo
+     em 2024; a Casas Bahia em 2024 e em 2026). Um documento de categoria própria depois do silêncio é a
+     mesma crise de antes, de uma empresa que passou um tempo sem entregar nada.
+
+Liquidação: no cadastro, muitas "liquidações" são holdings sem operação sendo encerradas pelos donos (Parcom,
+Forpart, Daleth...). Elas ficam na tabela com tipo = 'liquidacao', para a Fase 3 decidir o que fazer.
 
 Uso (de dentro da pasta risco-quebra-b3, depois das Fases 1 e 2a):
     python src/montar_quebras.py
@@ -78,8 +84,8 @@ classificados AS (
         END AS evento,
         c LIKE 'informacoes de companhias em recuperacao%'
             OR c IN ('informacoes companhias em falencia', 'sentenca de falencia') AS categoria,
-        regexp_matches(a, '(encerra|aditamento|relatorio|esclarec|cumprimento|indeferi|saida|chapter 15|capitulo 15)')
-            AS acompanhamento
+        regexp_matches(a, '(encerra|aditamento|aditivo|relatorio|esclarec|cumprimento|indeferi|saida|desisten'
+                          '|incorpora|chapter 15|capitulo 15)') AS acompanhamento
     FROM base
     WHERE texto LIKE '%chapter 11%' OR texto LIKE '%recuperacao judicial%' OR texto LIKE '%recuperacao extrajudicial%'
        OR texto LIKE '%falencia%'
@@ -88,7 +94,8 @@ SELECT cnpj, data, evento, assunto, categoria,
        NOT acompanhamento AND (
            (evento = 'chapter 11')
            OR (evento LIKE 'recuperacao%'
-               AND regexp_matches(a, '(pedido|ajuiz|deferi|protocol|requer|peticao inicial|homolog)'))
+               AND regexp_matches(a, '(pedido|ajuiz|deferi|requer|peticao inicial|protocolo d[ao] (pedido|peticao))'))
+           OR (evento = 'recuperacao extrajudicial' AND regexp_matches(a, 'homolog'))
            OR (evento = 'falencia' AND NOT regexp_matches(a, '(subsidiari|controlad|\\bspe\\b)')
                AND (c = 'sentenca de falencia' OR regexp_matches(a, '(autofalencia|decret)')))
        ) AS forte
@@ -123,13 +130,15 @@ def montar_episodios(documentos):
     """Percorre os documentos de cada empresa em ordem de data e separa os episódios pela regra do docstring."""
     episodios = []
     for cnpj, docs in documentos.sort_values(["cnpj", "data"]).groupby("cnpj", sort=False):
-        atual = None
+        atual, ja_teve_episodio = None, False
         for doc in docs.itertuples():
             if atual is not None and doc.data - atual["ultimo_documento"] >= SILENCIO_QUE_ENCERRA:
                 atual = None  # 18 meses sem nenhum documento: o episódio acabou
             if atual is None:
-                if not (doc.forte or doc.categoria):
+                # A categoria própria só abre o PRIMEIRO episódio; um episódio novo exige um aviso forte
+                if not (doc.forte or (doc.categoria and not ja_teve_episodio)):
                     continue  # menção solta, fora de episódio: não abre nada
+                ja_teve_episodio = True
                 atual = {"cnpj": cnpj, "inicio": doc.data, "tipo": doc.evento, "fonte": doc.fonte,
                          "aviso_inicial": doc.assunto, "inicio_conhecido": bool(doc.forte),
                          "ultimo_documento": doc.data, "documentos": 0, "eventos": set()}
